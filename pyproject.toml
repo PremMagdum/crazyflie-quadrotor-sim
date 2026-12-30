@@ -1,0 +1,5 @@
+# Project settings. For now this only configures pytest.
+[tool.pytest.ini_options]
+# Lets tests do `import quadsim` without installing the package.
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,0 +1,3 @@
+# Only for the interactive mode (python -m tools.interactive); nothing else needs it.
+-r requirements.txt
+pygame       # window, keyboard and gamepad

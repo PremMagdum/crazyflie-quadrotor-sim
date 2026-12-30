@@ -1,0 +1,25 @@
+# Sensor noise levels (step 5d). Decided in results.md A5, Amendment 1 (2026-12-17), before any
+# step-5 tuning and before any evaluation run. Do not change these without a new amendment there.
+#
+# Model: independent zero-mean Gaussian white noise, one fresh draw per channel at every control
+# step (500 Hz), added to the true state before the controller sees it. Each value below is the
+# standard deviation (sigma) of that noise, per axis.
+
+noise:
+  position:                 # x, y, z [m]
+    value: 1.0e-3
+    source: >-
+      Taffanel et al. 2021, "Lighthouse Positioning System: Dataset, Accuracy, and Precision for
+      UAV Research", arXiv 2104.11523: RMS jitter "in the sub-millimeter range" in most
+      settings; 1 mm is the top of that range.
+  angles:                   # phi, theta, psi [rad]
+    value: 8.0e-3           # 0.46 deg
+    source: >-
+      Derived: sigma_accel / g with sigma_accel = 8 mg-rms, MPU-9250 Product Specification Rev 1.0 (InvenSense, PS-MPU-9250A-01, 2014-01-17),
+      Table 2 (p. 9), accelerometer Total RMS Noise, DLPFCFG=2 (94 Hz). Conservative (a real
+      estimator also uses the gyro); the same value for yaw is an assumption.
+  rates:                    # p, q, r [rad/s]
+    value: 1.745e-3         # 0.1 deg/s
+    source: >-
+      MPU-9250 Product Specification Rev 1.0 (InvenSense, PS-MPU-9250A-01, 2014-01-17), Table 1 (p. 8),
+      gyroscope Total RMS Noise, DLPFCFG=2 (92 Hz): 0.1 deg/s-rms.

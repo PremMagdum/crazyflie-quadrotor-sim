@@ -1,0 +1,34 @@
+# LQR weights (step 6), by Bryson's rule: each number is the largest acceptable deviation from
+# hover, and its weight is 1 / limit^2. Every value is a design decision, logged with its
+# reason in results.md C6 (pre-registered 2026-12-20, before any LQR tuning run).
+#
+# The LQR is designed on the 16-state model (results.md C6): the 12 rigid-body states followed
+# by the 4 rotor speeds; the inputs are the 4 rotor speed commands.
+#
+# Read by quadsim/lqr_weights.py (load_lqr_weights) and used by
+#     python -m tools.lqr_design
+
+state_limits:
+  position: [0.2, 0.2, 0.2]     # x, y, z [m]
+  velocity: [0.5, 0.5, 0.5]     # vx, vy, vz [m/s]; v 0.5 damps better than 1.0 (min zeta 0.86 vs 0.71, linear)
+  angles: [0.25, 0.25, 0.3]     # phi, theta, psi [rad]; tilt 0.25 (14 deg) keeps T5 peak pitch near the PID's 20 deg
+  rates: [0.8, 0.8, 1.8]        # p, q, r [rad/s]; p, q kept tight: looser rate weights destabilised the
+                                # 12-state design on the motor-lag plant; r 1.8 so yaw is not over-damped (T3)
+
+rotor_speed_weight: 0.0         # weight on the 4 rotor-speed states [1/(rad/s)^2]: not penalised for
+                                # their own sake; the input weight limits the effort
+
+integral_limits: [0.1, 0.1, 0.1] # LQI (added 2026-12-20): Bryson limits for the integrals of the x, y, z
+                                # position errors [m s]; null = plain LQR (16 states). 0.1: removes the mass x1.2
+                                # sag in ~1.8 s (linear), results.md C6
+
+input_limit: 500.0              # largest acceptable rotor speed command deviation from hover, each rotor
+                                # [rad/s]; matches the earlier thrust/torque limits (484, 532, 580 rad/s)
+
+controller:                     # LQRController settings (step 6d); null = not chosen yet
+  velocity_filter_tau: 0.03     # low-pass time constant on the differenced position [s]; 0 = no filter.
+                                # 0.03: velocity noise ~0.03 m/s from 1 mm position noise, lag well under 0.38 s
+  integral_band: 0.2            # LQI: integrate an axis only while |its error| <= this [m]; null = always.
+                                # 0.2: below the 0.3 m clip, above the ~10-14 cm offset to remove
+  position_error_max: 0.3       # clip on each axis of the position error [m]; 0.3: first rotor
+                                # command <= 375 rad/s from hover, inside the 500 rad/s input limit

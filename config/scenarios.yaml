@@ -1,0 +1,191 @@
+# Scenario definitions (format decided in step 3b).
+#
+# The tuning and evaluation suites below are a COPY of the frozen pre-registration in
+# results.md Part A (A1 and A2). results.md is the master: if the two ever disagree,
+# results.md wins and this file is fixed to match. Never edit the suites to suit a controller.
+#
+# Run one with:   python -m tools.run_scenario <name>        (list them with --list)
+#
+# Format of one scenario
+# ----------------------
+#   description: one line, shown by --list
+#   duration:    run length [s]
+#   mode:        position  - the controller tracks a position (and yaw) reference
+#                attitude  - the position loops are off; the reference goes straight to the
+#                            attitude loop (T1-T3, results.md A1)
+#   initial:     the start state. Rotors always start at the hover trim speed.
+#     position:      [x, y, z] [m]               (default [0, 0, 1], the "hover" of A0)
+#     attitude_deg:  [roll, pitch, yaw] [deg]    (default [0, 0, 0])
+#   reference:   what the controller is asked to do. With nothing listed, it holds the
+#                initial position and attitude. At most one of:
+#     steps:  a list of changes, each applied from time `at` [s] onward. Keys:
+#             position [m], roll_deg, pitch_deg, yaw_deg (any that change)
+#     path:   kind: waypoints  - straight lines at constant speed, holding at each corner
+#             kind: figure8    - x = a_x sin(2 pi t / T), y = a_y sin(4 pi t / T)
+#   effects:     none | all ("all" = sensor noise, motor lag and saturation; results.md A0.
+#                Motor lag and saturation are always in the plant; sensor noise arrives in step 5.)
+#   wind:        none | {kind: step, start, velocity} | {kind: random, sigma, time_constant}
+#                (arrives in step 5)
+#   seed:        random seed for this scenario's noise and gusts (results.md A0: tuning
+#                runs use 1-99; the evaluation seeds below are never used for tuning)
+#   open_loop:   (checks only) rotor command offset from the trim, [rad/s] x 4
+
+# --- Pipeline checks (step 3). Open loop, known answers; not part of either suite. -------
+checks:
+  check_hover:
+    description: open loop at the hover trim; must stay exactly still
+    duration: 5.0
+    mode: position
+    effects: none
+    wind: none
+  check_tilt:
+    description: open loop, trim rolled 1 deg; drifts in y as -1/2 g sin(1 deg) t^2
+    duration: 5.0
+    mode: position
+    initial:
+      attitude_deg: [1.0, 0.0, 0.0]
+    effects: none
+    wind: none
+  check_mismatch:
+    description: open loop, rotor 1 at trim + 1 rad/s (0.05 %); tips over and drifts away
+    duration: 3.0
+    mode: position
+    open_loop: [1.0, 0.0, 0.0, 0.0]
+    effects: none
+    wind: none
+
+# --- Tuning suite (results.md A1). Tune against these freely. ------------------------------
+# Disturbances: step 4 runs them with none; from step 5 they are run with all effects on.
+tuning_suite:
+  T1:
+    description: roll step 0 -> 10 deg
+    duration: 5.0
+    mode: attitude
+    reference:
+      steps:
+        - {at: 0.0, roll_deg: 10.0}
+    effects: none
+    wind: none
+  T2:
+    description: pitch step 0 -> 10 deg
+    duration: 5.0
+    mode: attitude
+    reference:
+      steps:
+        - {at: 0.0, pitch_deg: 10.0}
+    effects: none
+    wind: none
+  T3:
+    description: yaw step 0 -> 30 deg
+    duration: 5.0
+    mode: attitude
+    reference:
+      steps:
+        - {at: 0.0, yaw_deg: 30.0}
+    effects: none
+    wind: none
+  T4:
+    description: altitude step z 1 -> 2 m
+    duration: 5.0
+    mode: position
+    reference:
+      steps:
+        - {at: 0.0, position: [0.0, 0.0, 2.0]}
+    effects: none
+    wind: none
+  T5:
+    description: position step x 0 -> 1 m
+    duration: 5.0
+    mode: position
+    reference:
+      steps:
+        - {at: 0.0, position: [1.0, 0.0, 1.0]}
+    effects: none
+    wind: none
+
+# --- Evaluation suite (results.md A2). NEVER tuned against. -------------------------------
+# The runner refuses these unless --evaluation is given.
+# E5 (Monte Carlo, results.md A4) is not a single run: see monte_carlo below.
+evaluation_suite:
+  E1:
+    description: waypoint square, 0.5 m/s, 2 s hold at each corner
+    duration: 18.0
+    mode: position
+    reference:
+      path:
+        kind: waypoints
+        start: 2.0          # [s] the setpoint starts moving after 2 s
+        speed: 0.5          # [m/s]
+        hold: 2.0           # [s] at each corner, including the last
+        points:
+          - [0.0, 0.0, 1.0]
+          - [1.0, 0.0, 1.0]
+          - [1.0, 1.0, 1.0]
+          - [0.0, 1.0, 1.0]
+          - [0.0, 0.0, 1.0]
+    effects: all
+    wind: none
+    seed: 501
+  E2:
+    description: figure-8, 2 m x 1 m, period 10 s, 2 laps
+    duration: 20.0
+    mode: position
+    reference:
+      path:
+        kind: figure8
+        x_amplitude: 1.0    # [m]
+        y_amplitude: 0.5    # [m]
+        period: 10.0        # [s]
+        z: 1.0              # [m]
+    effects: all
+    wind: none
+    seed: 502
+  E3a:
+    description: hold hover; 2 m/s wind in +x from t = 2 s
+    duration: 10.0
+    mode: position
+    effects: all
+    wind:
+      kind: step
+      start: 2.0               # [s]
+      velocity: [2.0, 0.0, 0.0]  # [m/s]
+    seed: 503
+  E3b:
+    description: hold hover in random gusts (sigma 1 m/s, filter 1 s)
+    duration: 30.0
+    mode: position
+    effects: all
+    wind:
+      kind: random
+      sigma: 1.0           # [m/s] steady-state, on wind x and y independently
+      time_constant: 1.0   # [s]
+    seed: 504
+  E4:
+    description: combined step at t = 1 s to (1, 0, 2) m and yaw 45 deg
+    duration: 8.0
+    mode: position
+    reference:
+      steps:
+        - {at: 1.0, position: [1.0, 0.0, 2.0], yaw_deg: 45.0}
+    effects: all
+    wind: none
+    seed: 505
+
+# --- Monte Carlo (results.md A2 E5, A4 and Amendment 3, item 8). NEVER tuned against. -----
+# Not a single run: tools/monte_carlo.py runs it 300 times per controller, seed 1000 + i for
+# run i, and adds what changes from run to run: the random initial offset (position +-0.5 m
+# per axis, roll/pitch/yaw +-10 deg) and the random parameter mismatch (A4). The entry below
+# is what every run shares. The runner refuses it in single runs.
+monte_carlo:
+  E5:
+    description: Monte Carlo; hold hover to 3 s, then step to (1, 0, 2) m and yaw 45 deg
+    duration: 10.0
+    mode: position
+    reference:
+      steps:
+        - {at: 3.0, position: [1.0, 0.0, 2.0], yaw_deg: 45.0}
+    effects: all
+    wind:
+      kind: random
+      sigma: 1.0           # [m/s]
+      time_constant: 1.0   # [s]

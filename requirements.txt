@@ -1,0 +1,8 @@
+# Install with:  pip install -r requirements.txt   (inside the activated .venv)
+numpy        # arrays and linear algebra
+scipy        # solve_ivp (integrator check), solve_continuous_are (LQR), savemat/loadmat (MATLAB)
+matplotlib   # plots and the 3D animation
+pyyaml       # reading config/*.yaml
+pytest       # tests
+control      # python-control: gain/phase margins and Bode plots (step 7)
+pillow       # saving the animation as a GIF

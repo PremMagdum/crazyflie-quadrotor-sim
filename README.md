@@ -1,0 +1,163 @@
+# Quadrotor Flight Dynamics and Control Simulator
+
+A Python simulation of a 28 g quadrotor with Crazyflie 2.0 parameters. I used it to design a
+cascaded PID controller and an LQR, then compared them on tests fixed before tuning began.
+Everything here is simulated. Nothing has flown on real hardware.
+
+![Waypoint square flown by the LQR, played at twice real time](docs/figures/e1_lqr.gif)
+
+## Results
+
+Both controllers were frozen, then run once on five evaluation scenarios and 300 Monte Carlo
+cases. The pass limits were written down before any tuning.
+
+| Test | Limit | PID | LQR |
+|---|---|---|---|
+| E1 waypoint square, RMS error | 0.10 m | 0.474 m ✗ | 0.149 m ✗ |
+| E2 figure-8, RMS error | 0.10 m | 0.819 m ✗ | 0.468 m ✗ |
+| E3a 2 m/s step gust, peak deviation | 0.20 m | 0.119 m ✓ | 0.057 m ✓ |
+| E3b random gusts for 30 s, peak deviation | 0.20 m | 0.141 m ✓ | 0.074 m ✓ |
+| E4 combined step, x settling time | 4 s | 4.97 s ✗ | 2.93 s ✓ |
+| E4 combined step, x overshoot | 15 % | 0.44 % ✓ | 3.39 % ✓ |
+| E5 Monte Carlo success rate, 300 runs | 95 % | 72.3 % ✗ | 100 % ✓ |
+| Delay that destabilises hover (added later) | none set | 34.5 ms | 24.5 ms |
+
+The delay row came after the evaluation and is explained below. E1 to E4 are single runs with sensor noise and realistic motor limits. E5 also varies mass and
+inertia by ±20 %, the rotor coefficients by ±10 % and the motor time constant by ±30 %. Each E5
+run has its own random start and gusts. A run succeeds if it ends within 0.1 m of the
+target, never tilts past 45° and stays above the ground. The 95 % confidence intervals are 67.0
+to 77.1 % for the PID and 98.7 to 100 % for the LQR.
+
+![Tracking, gust response and Monte Carlo errors for both controllers](docs/figures/evaluation.png)
+
+On this vehicle and these tests, the LQR met more of the limits. The table needs some context:
+
+- **Both fail the moving-setpoint tests.** Neither controller has feed-forward, so both lag. The
+  PID lags more because its position loop only sees the setpoint through the integral term. I
+  chose that structure to remove step overshoot, and this is its cost.
+- **The PID's 83 Monte Carlo failures are not instability.** Its largest tilt in any run was
+  13.8°. Three failed runs replayed without wind finished within 1.4 cm, so gusts at the moment
+  of judging look like the cause.
+- **The PID is better in places.** It overshoots less on E4 and tolerates about 1.4 times the
+  delay between controller and motors.
+
+Every number, with its settings and seeds, is in [results.md](results.md).
+
+## A delay prediction that failed
+
+The linear model said how much delay each controller could take. I fixed those predictions, with a
+limit of ±20 %, before running either controller with a delay.
+
+| | Predicted | Simulated | Within 20 % |
+|---|---|---|---|
+| PID | 35.6 ms | 34.5 ms | ✓ |
+| LQR | 14.0 ms | 24.5 ms | ✗ |
+
+The LQR figure was for the wrong loop. It assumed measured rotor speeds, which would arrive late.
+The LQR here estimates them from its own commands, and a delay to the motors doesn't affect that.
+Two checks agree. Putting the estimate into the linear model gives 23.8 ms, and a simulated LQR
+that reads the true rotor speeds fails at 13.5 ms.
+
+Python and MATLAB had agreed on the original margin, because both analysed the same wrong loop.
+
+## The model
+
+- Nonlinear rigid body with six degrees of freedom. Attitude is stored as ZYX Euler angles.
+- Four rotors in an X layout. Thrust and drag torque go as speed squared, each motor is a
+  first-order lag of 65 ms, and speed is limited to 3,052 rad/s.
+- Linear air drag, which is also how wind acts on the vehicle.
+- White noise on every measurement the controllers use.
+- Fixed-step RK4 at 1 kHz. The controller runs at 500 Hz and its output is held between updates.
+
+The parameters come from Julian Förster's thesis, *System Identification of the Crazyflie 2.0
+Nano Quadrocopter* (ETH Zurich, 2015,
+[doi:10.3929/ethz-b-000214143](https://doi.org/10.3929/ethz-b-000214143)). Each value in
+[config/vehicle.yaml](config/vehicle.yaml) has its page or equation, and the working where I
+derived it from the published fits.
+
+The model was checked before any controller was written. Free fall matches the exact solution to
+10⁻¹³ m, a torque-free spin keeps its angular momentum to 1 part in 10¹², and halving the RK4
+step cuts the error by a factor of 16.
+
+## The controllers
+
+**Cascaded PID.** Each loop sets the target for the faster loop inside it.
+
+```mermaid
+flowchart LR
+    SP[Position and yaw<br/>setpoint] --> POS[Position loop<br/>I-PD]
+    SP --> ALT[Altitude loop<br/>I-PD]
+    SP -->|yaw| ATT
+    POS -->|roll, pitch| ATT[Attitude loop<br/>P]
+    ATT -->|body rates| RATE[Rate loop<br/>PD]
+    RATE -->|torques| MIX[Inverse mixer]
+    ALT -->|thrust| MIX
+    MIX -->|rotor speeds| VEH[Motors and<br/>rigid body]
+    VEH --> SENS[Sensor noise]
+    SENS -.->|position| POS
+    SENS -.->|height| ALT
+    SENS -.->|angles| ATT
+    SENS -.->|rates| RATE
+```
+
+**LQR with integral action.** One 4 × 19 gain matrix maps the state error to the four rotor
+speeds. The 19 states are the 12 rigid-body states, the four rotor speeds and three position
+error integrals. Velocity and rotor speed are estimated, because the controller only gets the
+same noisy measurements as the PID.
+
+The rotor speeds matter. An LQR designed on the 12-state model, without motor lag, had a damping
+ratio of only 0.05 once the lag was put back. Including the motors in the design raised it to
+0.72.
+
+![Bode plots of the loops at the plant input](docs/figures/bode.png)
+
+The LQR curves here are for the design model with measured rotor speeds.
+
+**MATLAB cross-check.** I repeated the LQR design in MATLAB's Control System Toolbox
+([matlab/design_lqr.m](matlab/design_lqr.m)). The two gains agree to 1.7 × 10⁻¹¹ of the largest
+entry, and the design-model margins match to three significant figures. That confirms the design calculation
+but says nothing about the model, since both tools used the same matrices.
+
+## Run it
+
+Windows PowerShell, Python 3.12:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+pytest                                                   # 677 tests, about 100 s
+python -m tools.run_scenario --list                      # the available scenarios
+python -m tools.run_scenario T5 --controller lqr         # plots and a GIF in outputs/T5
+```
+
+`T1` to `T5` are the tuning scenarios. The runner refuses the evaluation ones unless you pass
+`--evaluation`, so they can't be tuned against by accident.
+
+There is also a real-time mode for flying the simulated vehicle with a keyboard or gamepad. It is a
+toy, and no result here comes from it:
+
+```powershell
+pip install -r requirements-interactive.txt              # adds pygame
+python -m tools.interactive
+```
+
+| Folder | Contents |
+|---|---|
+| `quadsim/` | dynamics, rotors, integrator, controllers, linearisation, metrics |
+| `tools/` | command-line runners, plots, Monte Carlo, MATLAB exchange |
+| `config/` | vehicle parameters, gains and scenarios |
+| `tests/` | physics, controller and tool tests |
+| `matlab/` | the LQR cross-check |
+
+## Limitations
+
+- Euler angles break down at ±90° pitch, so the model only suits flight near hover.
+- Drag is frozen at its hover value and is small. A 2 m/s gust pushes with about 5 % of the
+  vehicle's weight, so these gusts are mild.
+- There is no ground contact. The simulated sensors have no bias or delay.
+  Only a delay between controller and motors was tested.
+- E1 to E4 use one random seed each. Only the Monte Carlo has a sample size.
+- The margins come from a linear hover model that leaves out saturation.
+- The PID's altitude derivative is unfiltered and passes position noise to the motors. This
+  showed up after the controllers were frozen, so it is reported here and not fixed.

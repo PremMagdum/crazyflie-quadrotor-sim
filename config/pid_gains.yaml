@@ -1,0 +1,35 @@
+# Cascaded PID gains (step 4). Every value here is a tuning decision, logged with its
+# reason in results.md Part C. Each axis is [kp, ki, kd].
+#
+# Read by quadsim/gains.py (load_pid_gains) and used by
+#     python -m tools.run_scenario T1 --controller pid
+
+rate:                       # step 4c, results.md C1 (decided 2026-12-14): PD, ki = 0
+  # kp [N m/(rad/s)], ki [N m/rad], kd [N m/(rad/s^2)]
+  p: [8.747e-4, 0.0, 2.629e-5]
+  q: [8.791e-4, 0.0, 2.642e-5]
+  r: [1.545e-3, 0.0, 4.642e-5]
+
+attitude:                   # step 4d, results.md C2 (decided 2026-12-14): P only
+  # kp [1/s], ki [1/s^2], kd [dimensionless]
+  phi: [5.0, 0.0, 0.0]
+  theta: [5.0, 0.0, 0.0]
+  psi: [6.0, 0.0, 0.0]         # higher than roll/pitch: T3 is slowed by the 1 rad/s yaw-rate limit
+  rate_max: [2.0, 2.0, 1.0]  # limits on the rate setpoints [p, q, r] [rad/s]: the rate-loop target's tested range
+
+altitude:                   # step 5f, results.md C5 (decided 2026-12-18): I-PD, zeta 0.8, wn 3, p 3 rad/s
+  # kp [1/s^2], ki [1/s^3], kd [1/s]; from kd = 2 zeta wn + p, kp = wn^2 + 2 zeta wn p, ki = wn^2 p
+  # (step 4e, C3: PD 9.0, 0, 4.8)
+  z: [23.4, 27.0, 7.8]
+  form: ipd                 # P and D on the measurement, I on the error (bumpless start)
+  accel_max: 5.0            # limit on |a_z_des| [m/s^2], about g/2: down demand stays inside -g
+
+position:                   # step 5f, results.md C5 (decided 2026-12-18): I-PD, zeta 0.8, wn 1.6, p 1.6 rad/s
+  # kp [1/s^2], ki [1/s^3], kd [1/s]; same formulas as altitude. wn 1.6 meets the T5 settling
+  # and noise rows and keeps the outer poles 4.35x below the attitude loop (6.96 rad/s)
+  # (step 4f, C4: PD 1.96, 0, 2.24 at wn 1.4)
+  x: [6.656, 4.096, 4.16]
+  y: [6.656, 4.096, 4.16]
+  form: ipd
+  accel_max: 3.0            # limit on |a_x_des| and |a_y_des| [m/s^2]: 3/g = 17.5 deg, acts before tilt_max
+  tilt_max: 0.349           # limit on |phi_des| and |theta_des| [rad] (20 deg)

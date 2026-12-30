@@ -1,0 +1,168 @@
+# Vehicle parameters: Crazyflie 2.0 (X configuration, 4 rotors).
+#
+# How the values are recorded:
+#   - Every value comes from the thesis. Its location is in `source`
+#     (section / equation / table / page), e.g. "Förster 2015, eq. (3.3), p. 27".
+#   - SI units only. Where a value was converted (g -> kg, diameter -> radius,
+#     discrete pole -> time constant), the original number and the working are in `note`.
+#   - The PDF is in docs/references/ (not committed). Page numbers below are the
+#     thesis's printed page numbers, not the PDF viewer's page count.
+#
+# The file has two parts:
+#   1. published: copied straight from the thesis, exactly as printed.
+#   2. derived:   what the simulator actually uses, worked out from part 1.
+#      Each one gets a short derivation in `note`, so the step can be checked.
+
+references:
+  forster2015: >-
+    J. Förster, "System Identification of the Crazyflie 2.0 Nano Quadrocopter",
+    BSc thesis, IDSC, ETH Zurich, Aug. 2015. doi:10.3929/ethz-b-000214143
+
+# ---------------------------------------------------------------------------
+# 1. PUBLISHED VALUES (copied exactly; the thesis's own units are in `note`)
+# ---------------------------------------------------------------------------
+published:
+
+  mass:                     # [kg]. Thesis: Appendix A, p. 57 (also Table 2.2, p. 17)
+    value: 0.028
+    source: "forster2015, Appendix A, p. 57"
+    note: "thesis prints 28.0 g; converted to kg"
+
+  inertia_matrix:           # full 3x3 [kg m^2]. Thesis: Appendix A, p. 57; final choice in eq. (2.19)
+    value:
+      - [16.571710e-6,  0.830806e-6,  0.718277e-6]
+      - [ 0.830806e-6, 16.655602e-6,  1.800197e-6]
+      - [ 0.718277e-6,  1.800197e-6, 29.261652e-6]
+    source: "forster2015, eqs. (2.18)-(2.19), p. 20; Appendix A, p. 57"
+    note: "The thesis's body frame (Fig. 2.4, p. 8): x = pitch axis, y = roll axis.
+          We have said x = roll axis, y = pitch axis so matrix needs to be rotated."  
+
+  motor_axis_spacing:       # d_CF: distance between two OPPOSITE motor axes [m]. Thesis: Table 2.2, p. 17
+    value: 0.092
+    source: "forster2015, Table 2.2, p. 17"
+    note: ""
+
+  cmd_to_thrust:            # f_i = a*cmd^2 + b*cmd + c  [N]. Thesis: eq. (3.3), p. 27
+    a: 2.130295e-11
+    b: 1.032633e-06
+    c: 5.484560e-04
+    source: "forster2015, eq. (3.3), p. 27"
+    note: ""
+
+  cmd_to_rotor_speed:       # rotor speed = m*cmd + k  [rad/s]. Thesis: eq. (3.4), p. 28.
+    m: 0.04076521                 # There are TWO fits: read p. 29 to see which one is better, and why.
+    k: 380.8359
+    source: "forster2015, eq. (3.4), p. 28"
+    note: "second series fit chosen; not recommended to use in interval [0, 1000] (p. 29)"                # p. 29 also gives a cmd range where this mapping shouldn't be used. Note it.
+
+  thrust_to_torque:         # tau_i = s*f_i + t  [N m]. Thesis: eq. (3.5), p. 29
+    s: 0.005964552
+    t: 1.563383e-05
+    source: "forster2015, eq. (3.5), p. 29"
+    note: ""
+
+  motor_command_range:      # [cmd_min, cmd_max], unitless 16-bit. Thesis: Section 3.1, p. 23
+    value: [0, 65535]
+    source: "forster2015, Section 3.1, p. 23"
+    note: " the thesis only measured up to cmd = 64000; anything above that is extrapolated."
+
+  motor_transfer_function:  # H(z) = b0 / (1 - a1 z^-1), cmd -> thrust. Thesis: eqs. (3.15)-(3.17), pp. 34-35
+    b0: 7.2345374e-08
+    a1: 0.9695404
+    sample_rate_hz: 500    # the rate the inputs were sent at. Thesis: Section 3.4.2, p. 31
+    source: "forster2015, eqs. (3.16)-(3.17), pp. 34-35 (b0, a1); Section 3.4.2, p. 31 (500 Hz)"
+    note: >-
+      Latency NOT compensated in this fit (p. 35): the radio link's mean round-trip latency is
+      57.1030 ms (Table 3.2, p. 36), so half of it should have been subtracted from the time
+      stamps, and the load cell's latency was never measured. The thesis chose to ignore both,
+      which it gives as a likely cause of the phase scatter at high frequency.
+
+  aero_drag_simple:         # K_aero diagonal of the "simple model" [kg/rad]. Thesis: Appendix A, p. 57; Ch. 4
+    value: [-9.1785e-07, -9.1785e-07, -10.311e-07]             # [Kx, Ky, Kz]
+    model: >-
+      f_a = K_aero * thetadot_sum * R^-1 * x_dot, where thetadot_sum = sum over i of |thetadot_i|
+      is the sum of the four ROTOR speeds [rad/s] (not the pitch rate), R^-1 * x_dot is the
+      vehicle velocity in the body frame [m/s], and f_a [N] is in the body frame
+    source: "forster2015, eq. (4.2), p. 39; eq. (4.8), p. 48; Appendix A, p. 57"
+    note: ""
+
+gravity:                    # [m/s^2]
+  value: 9.81
+  source: "standard value (the thesis also uses 9.81 N/kg, Table 2.2)"
+  note: ""
+
+# ---------------------------------------------------------------------------
+# 2. DERIVED VALUES (worked out from part 1; the working is in `note`)
+# ---------------------------------------------------------------------------
+derived:
+
+  inertia_diagonal:         # [Ixx, Iyy, Izz] in OUR body frame [kg m^2]; the sim uses diag(these)
+    value: [16.571710e-6, 16.655602e-6, 29.261652e-6]
+    note: >-
+      Decision (2026-12-13): use the diagonal of the thesis matrix only and set the
+      products of inertia to zero. The thesis axes (x = pitch axis, y = roll axis, and
+      apparently along the arms) differ from ours. Ixx and Iyy differ by only 0.5 %, so
+      swapping x and y makes no practical difference. The off-diagonal terms are at most
+      about 6 % of the diagonal, and their orientation relative to our axes cannot be read
+      reliably from the thesis photos. Stated as a model simplification.
+
+  arm_length:              # centre of mass to each rotor axis [m]  (from motor_axis_spacing)
+    value: 0.046
+    note: "motor_axis_spacing/2 = 0.092/2 = 0.046 m"
+
+  moment_arm_xy:            # perpendicular distance from each rotor to the body x (or y) axis
+    value: 0.03253          # in the X configuration [m]. Not the same as arm_length.
+    note: >-
+      arms are at 45 degrees to the axes, so moment_arm_xy = arm_length * cos(45 deg)
+      = 0.046 * sqrt(2)/2 = 0.032527 m. Matches the thesis's d_x,y = (sqrt(2)/4) * d_CF (p. 20).
+
+  # Hover values shared by the entries below.
+  # Notation: m_w and k_w are the slope and offset of cmd_to_rotor_speed (renamed so m is
+  # only the mass).
+  #   f_hover     = m g / 4 = 0.028 * 9.81 / 4         = 0.06867 N per rotor
+  #   cmd_hover   = 0.5 * (sqrt(b^2 - 4a(c - f_hover)) - b) / a = 37287
+  #   omega_hover = m_w * cmd_hover + k_w               = 1900.8 rad/s (about 18,150 rpm)
+
+  thrust_coefficient:       # k_T in  T = k_T * omega^2   [N / (rad/s)^2]
+    value: 1.9005e-08
+    note: >-
+      Method: matched at hover. k_T = f / omega^2. Solve a*cmd^2 + b*cmd + c = m*g/4 for
+      cmd_hover = 0.5 * (sqrt(b^2 - 4*a*(c - m*g/4)) - b)/a = 37287; then
+      omega_hover = m_w * cmd_hover + k_w = 1900.8 rad/s; so k_T = 0.06867 / 1900.8^2
+      = 1.9005e-08 N/(rad/s)^2. Variation over the measured range (f(cmd)/omega(cmd)^2):
+      +10.1% at cmd 10000, +3.7% at 30000, -1.2% at 40000, -5.2% at 50000, -9.4% at 64000,
+      i.e. about +/-10% around the hover value, so T = k_T*omega^2 is only exact near hover.
+      Check: thrust/weight at cmd 65535 from eq. (3.3) is 2.33.
+
+  torque_coefficient:       # k_Q in  Q = k_Q * omega^2   [N m / (rad/s)^2]
+    value: 1.1336e-10
+    note: >-
+      from Q = k_Q * omega^2 = s * f + t, with t neglected, so k_Q = s * k_T
+      = 0.005964552 * 1.9005e-08 = 1.1336e-10 N m/(rad/s)^2. Size of what was neglected: at hover
+      s*f = 4.096e-4 N m and t = 1.563e-5 N m, so t is 3.8% of the hover torque. (Keeping t and
+      matching at hover instead would give 1.1768e-10.)
+
+  motor_time_constant:      # first-order lag tau [s], from the discrete pole a1 and the sample time
+    value: 0.06466
+    note: >-
+      a1 = e^(-T/tau), so tau = -T / ln(a1) = -0.002 / ln(0.9695404) = -0.002 / (-0.030933)
+      = 0.06466 s. Assumed to apply to rotor speed as well as thrust (the thesis fit is
+      cmd -> thrust). Inherits the uncompensated-latency limitation of the fit.
+
+  rotor_speed_limits:       # [rad/s], from motor_command_range and cmd_to_rotor_speed
+    min: 0.0
+    max: 3052.4
+    note: >-
+      max: cmd = 65535 into the omega fit gives omega_max = m_w * cmd + k_w
+      = 0.04076521 * 65535 + 380.8359 = 3052.4 rad/s (an extrapolation: data only go to
+      cmd 64000, where omega = 2989.8 rad/s). min: the fit must not be used for cmd in
+      [0, 1000]; p. 29 says to take omega = 0 there, so omega_min = 0 (motor off). The lowest
+      speed the fit itself gives is 421.6 rad/s at cmd 1000. Our sim clips omega to [0, max].
+
+  linear_drag:              # equivalent constant drag [N s/m] per body axis, evaluated at hover
+    value: [6.979e-03, 6.979e-03, 7.840e-03]   # [cx, cy, cz] in the THESIS body frame; drag force = -c * v_body
+    note: >-
+      c = |K_aero| * thetadot_sum_hover, with thetadot_sum_hover = 4 * omega_hover
+      = 4 * 1900.8 = 7603.4 rad/s. c_x = c_y = 9.1785e-07 * 7603.4 = 6.979e-03 N s/m;
+      c_z = 10.311e-07 * 7603.4 = 7.840e-03 N s/m. Sign: stored positive, the code applies
+      F = -c * v (opposes motion). Real drag grows with rotor speed; this freezes it at hover.
