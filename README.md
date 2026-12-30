@@ -220,3 +220,9 @@ python -m tools.interactive
 - The margins come from a linear hover model that leaves out saturation.
 - The PID's altitude derivative is unfiltered and passes position noise to the motors. This
   showed up after the controllers were frozen, so it is reported here and not fixed.
+
+## Credit
+
+I wrote the core code (dynamics, integrator, controllers and metrics), made the design choices and ran the
+evaluation. AI assistance was used for nearly all the tests, the plotting and command-line tools, and
+drafting this README.
