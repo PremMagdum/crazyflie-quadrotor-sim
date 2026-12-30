@@ -89,14 +89,14 @@ A nonlinear rigid body with six degrees of freedom, driven by four rotors in an 
 
 ```math
 \begin{aligned}
-m\dot{\mathbf v} &= R\begin{bmatrix}0\\0\\T\end{bmatrix} - \begin{bmatrix}0\\0\\mg\end{bmatrix} - R\,C\,R^{\mathsf T}(\mathbf v - \mathbf v_{\text{wind}}) \\
+m\dot{\mathbf v} &= T R\,\mathbf e_z - m g\,\mathbf e_z - R\,C\,R^{\mathsf T}(\mathbf v - \mathbf v_{\text{wind}}) \\
 I\dot{\boldsymbol\omega} &= \boldsymbol\tau - \boldsymbol\omega \times I\boldsymbol\omega
 \end{aligned}
 ```
 
-Here $R$ turns body axes into ground axes, $T$ is the total thrust, $\boldsymbol\tau$ is the
-torque from the rotors, $\boldsymbol\omega$ is the body rate and $C$ holds the linear drag
-coefficients.
+Here $\mathbf v$ is the velocity, $R$ turns body axes into ground axes, $T$ is the total thrust and
+$\mathbf e_z$ is a unit vector along z (up). $\boldsymbol\tau$ is the torque from the rotors,
+$\boldsymbol\omega$ is the body rate and $C$ holds the linear drag coefficients.
 
 | Part | How it is modelled |
 |---|---|
@@ -128,20 +128,17 @@ derived it from the published fits.
 Each loop sets the target for the faster loop inside it.
 
 ```mermaid
-flowchart LR
-    SP[Position and yaw<br/>setpoint] --> POS[Position loop<br/>I-PD]
-    SP --> ALT[Altitude loop<br/>I-PD]
+flowchart TD
+    SP[Position and yaw setpoint] --> POS[Position loop, I-PD]
     SP -->|yaw| ATT
-    POS -->|roll, pitch| ATT[Attitude loop<br/>P]
-    ATT -->|body rates| RATE[Rate loop<br/>PD]
+    SP --> ALT[Altitude loop, I-PD]
+    POS -->|roll, pitch| ATT[Attitude loop, P]
+    ATT -->|body rates| RATE[Rate loop, PD]
     RATE -->|torques| MIX[Inverse mixer]
     ALT -->|thrust| MIX
-    MIX -->|rotor speeds| VEH[Motors and<br/>rigid body]
+    MIX -->|rotor speeds| VEH[Motors and rigid body]
     VEH --> SENS[Sensor noise]
-    SENS -.->|position| POS
-    SENS -.->|height| ALT
-    SENS -.->|angles| ATT
-    SENS -.->|rates| RATE
+    SENS -.->|position, height, angles, rates| FB([Fed back to the four loops])
 ```
 
 ### LQR with integral action
